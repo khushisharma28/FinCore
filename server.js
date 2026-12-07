@@ -47,5 +47,13 @@ app.post('/api/transfers',auth,async(req,res)=>{
  res.status(result.replayed?200:201).json(result);
  }catch(e){const allowed=['Invalid transfer','Transfer not permitted','Idempotency conflict','Insufficient simulated balance'];res.status(allowed.includes(e.message)?400:500).json({error:allowed.includes(e.message)?e.message:'Transfer failed'});}
 });
+app.post('/api/risk/preview',auth,(req,res)=>{
+ try{
+ const {amountMinor}=req.body||{};
+ // Preview only: historical inputs are not accepted from clients.
+ const result=require('./services/risk').assessRisk({amountMinor});
+ res.json({ ...result, simulated:true, scope:'amount-only preview' });
+ }catch{res.status(400).json({error:'Invalid risk input'});}
+});
 app.use((req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(process.env.PORT || 3000);
