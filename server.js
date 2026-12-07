@@ -38,6 +38,12 @@ app.post('/api/logout',auth,(req,res)=>{sessions.delete(req.token);res.sendStatu
 app.get('/api/wallets',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT * FROM wallet_balances WHERE customer_id=$1',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
+app.get('/api/reports/summary',auth,async(req,res)=>{
+ try{
+ const result=await pool.query(`SELECT w.currency, COALESCE(SUM(e.amount_minor) FILTER (WHERE e.amount_minor>0),0)::text AS credits_minor, COALESCE(-SUM(e.amount_minor) FILTER (WHERE e.amount_minor<0),0)::text AS debits_minor, COALESCE(SUM(e.amount_minor),0)::text AS balance_minor, COUNT(DISTINCT e.transaction_id)::text AS transaction_count FROM wallets w LEFT JOIN ledger_entries e ON e.wallet_id=w.id WHERE w.customer_id=$1 GROUP BY w.currency`,[req.customerId]);
+ res.json({simulated:true,summary:result.rows});
+ }catch{res.status(500).json({error:'Report unavailable'});}
+});
 app.get('/api/transactions',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 ORDER BY t.id DESC LIMIT 100',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
