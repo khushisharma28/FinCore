@@ -75,6 +75,12 @@ app.get('/api/transactions/:id',auth,async(req,res)=>{
  res.json({simulated:true,entries:result.rows});
  }catch{res.status(500).json({error:'Receipt unavailable'});}
 });
+app.get('/api/reports/monthly',auth,async(req,res)=>{
+ try{
+ const result=await pool.query(`SELECT to_char(date_trunc('month',t.created_at AT TIME ZONE 'UTC'),'YYYY-MM') AS month,w.currency, SUM(CASE WHEN e.amount_minor>0 THEN e.amount_minor ELSE 0 END)::text AS credits_minor, SUM(CASE WHEN e.amount_minor<0 THEN -e.amount_minor ELSE 0 END)::text AS debits_minor, COUNT(DISTINCT t.id)::text AS transaction_count FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 AND t.created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - interval '11 months' GROUP BY 1,2 ORDER BY 1,2`,[req.customerId]);
+ res.json({simulated:true,timezone:'UTC',months:result.rows});
+ }catch{res.status(500).json({error:'Report unavailable'});}
+});
 app.get('/api/transactions',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 ORDER BY t.id DESC LIMIT 100',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
