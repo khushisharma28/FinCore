@@ -7,7 +7,7 @@ app.get('/api/health', async (req,res)=>{
  try { await pool.query('SELECT 1'); res.json({status:'ok',database:'connected'}); }
  catch { res.status(503).json({status:'unavailable'}); }
 });
-app.get('/', (req,res)=>res.send('<!doctype html><html lang="en"><meta charset="utf-8"><title>FinCore</title><h1>FinCore</h1><p>Educational simulated wallet platform. No real funds.</p><a href="/api/health">Service health</a></html>'));
+app.use(express.static(require('node:path').join(__dirname,'public')));
 const {hashPassword,verifyPassword}=require('./services/auth');
 const crypto=require('node:crypto');
 const sessions=new Map();
