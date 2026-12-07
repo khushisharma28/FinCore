@@ -27,7 +27,20 @@ function auth(req,res,next){
  if(!session||session.expires<Date.now()){if(token)sessions.delete(token);return res.status(401).json({error:'Authentication required'});}
  req.customerId=session.id;req.token=token;next();
 }
-app.post('/api/register',async(req,res)=>{
+// Bounded in-memory throttling for the single-instance educational demo.
+const attempts=new Map();
+const throttleCleanup=setInterval(()=>{const now=Date.now();for(const [key,value] of attempts){if(value.until<=now)attempts.delete(key);}},60000);
+throttleCleanup.unref();
+function limitAuth(req,res,next){
+ const key=req.ip;const now=Date.now();let value=attempts.get(key);
+ if(!value||value.until<=now){
+ if(attempts.size>=10000&&!attempts.has(key))return res.status(503).json({error:'Try again later'});
+ value={count:0,until:now+60000};attempts.set(key,value);
+ }
+ if(++value.count>15){res.set('Retry-After',String(Math.ceil((value.until-now)/1000)));return res.status(429).json({error:'Too many requests'});}
+ next();
+}
+app.post('/api/register',limitAuth,async(req,res)=>{
  const {email,displayName,password}=req.body||{};
  if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||typeof displayName!=='string'||!displayName.trim()||displayName.length>100||typeof password!=='string'||password.length<12||password.length>128)return res.status(400).json({error:'Invalid registration'});
  let c;
@@ -37,7 +50,7 @@ app.post('/api/register',async(req,res)=>{
  await c.query('INSERT INTO wallets(customer_id) VALUES($1)',[r.rows[0].id]);await c.query('COMMIT');res.status(201).json({id:r.rows[0].id});
  }catch(e){if(c)await c.query('ROLLBACK');res.status(e.code==='23505'?409:500).json({error:'Registration failed'});}finally{if(c)c.release();}
 });
-app.post('/api/login',async(req,res)=>{
+app.post('/api/login',limitAuth,async(req,res)=>{
  try{const {email,password}=req.body||{};if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>128)return res.sendStatus(400);
  const r=await pool.query('SELECT id,password_hash FROM customers WHERE email=$1',[email.toLowerCase()]);
  if(!r.rowCount||!await verifyPassword(password,r.rows[0].password_hash))return res.status(401).json({error:'Invalid credentials'});
