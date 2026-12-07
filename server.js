@@ -71,6 +71,12 @@ app.post('/api/risk/preview',auth,(req,res)=>{
  res.json({ ...result, simulated:true, scope:'amount-only preview' });
  }catch{res.status(400).json({error:'Invalid risk input'});}
 });
+app.use((err,req,res,next)=>{
+ if(res.headersSent)return next(err);
+ if(err.type==='entity.too.large')return res.status(413).json({error:'Request too large'});
+ if(err.type==='entity.parse.failed')return res.status(400).json({error:'Invalid JSON'});
+ res.status(500).json({error:'Unexpected error'});
+});
 app.use((req,res)=>res.status(404).json({error:'Not found'}));
 if(require.main===module)app.listen(process.env.PORT || 3000);
 module.exports={app,pool};
