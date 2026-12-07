@@ -38,5 +38,14 @@ app.post('/api/logout',auth,(req,res)=>{sessions.delete(req.token);res.sendStatu
 app.get('/api/wallets',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT * FROM wallet_balances WHERE customer_id=$1',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
+app.get('/api/transactions',auth,async(req,res)=>{
+ try{const r=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 ORDER BY t.id DESC LIMIT 100',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
+});
+app.post('/api/transfers',auth,async(req,res)=>{
+ try{const {sourceId,destinationId,amountMinor}=req.body||{};
+ const result=await require('./services/transfer').transfer(pool,{customerId:req.customerId,sourceId,destinationId,amountMinor,key:req.get('Idempotency-Key')});
+ res.status(result.replayed?200:201).json(result);
+ }catch(e){const allowed=['Invalid transfer','Transfer not permitted','Idempotency conflict','Insufficient simulated balance'];res.status(allowed.includes(e.message)?400:500).json({error:allowed.includes(e.message)?e.message:'Transfer failed'});}
+});
 app.use((req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(process.env.PORT || 3000);
