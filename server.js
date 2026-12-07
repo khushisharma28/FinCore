@@ -8,5 +8,35 @@ app.get('/api/health', async (req,res)=>{
  catch { res.status(503).json({status:'unavailable'}); }
 });
 app.get('/', (req,res)=>res.send('<!doctype html><html lang="en"><meta charset="utf-8"><title>FinCore</title><h1>FinCore</h1><p>Educational simulated wallet platform. No real funds.</p><a href="/api/health">Service health</a></html>'));
+const {hashPassword,verifyPassword}=require('./services/auth');
+const crypto=require('node:crypto');
+const sessions=new Map();
+function auth(req,res,next){
+ const token=(req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+ const session=sessions.get(token);
+ if(!session||session.expires<Date.now()){if(token)sessions.delete(token);return res.status(401).json({error:'Authentication required'});}
+ req.customerId=session.id;req.token=token;next();
+}
+app.post('/api/register',async(req,res)=>{
+ const {email,displayName,password}=req.body||{};
+ if(typeof email!=='string'||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||typeof displayName!=='string'||!displayName.trim()||displayName.length>100||typeof password!=='string'||password.length<12||password.length>128)return res.status(400).json({error:'Invalid registration'});
+ let c;
+ try{
+ const hash=await hashPassword(password);c=await pool.connect();await c.query('BEGIN');
+ const r=await c.query('INSERT INTO customers(email,display_name,password_hash) VALUES($1,$2,$3) RETURNING id',[email.toLowerCase(),displayName,hash]);
+ await c.query('INSERT INTO wallets(customer_id) VALUES($1)',[r.rows[0].id]);await c.query('COMMIT');res.status(201).json({id:r.rows[0].id});
+ }catch(e){if(c)await c.query('ROLLBACK');res.status(e.code==='23505'?409:500).json({error:'Registration failed'});}finally{if(c)c.release();}
+});
+app.post('/api/login',async(req,res)=>{
+ try{const {email,password}=req.body||{};if(typeof email!=='string')return res.sendStatus(400);
+ const r=await pool.query('SELECT id,password_hash FROM customers WHERE email=$1',[email.toLowerCase()]);
+ if(!r.rowCount||!await verifyPassword(password,r.rows[0].password_hash))return res.status(401).json({error:'Invalid credentials'});
+ const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{id:String(r.rows[0].id),expires:Date.now()+3600000});res.json({token,expiresIn:3600});
+ }catch{res.sendStatus(500);}
+});
+app.post('/api/logout',auth,(req,res)=>{sessions.delete(req.token);res.sendStatus(204);});
+app.get('/api/wallets',auth,async(req,res)=>{
+ try{const r=await pool.query('SELECT * FROM wallet_balances WHERE customer_id=$1',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
+});
 app.use((req,res)=>res.status(404).json({error:'Not found'}));
 app.listen(process.env.PORT || 3000);
