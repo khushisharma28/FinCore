@@ -67,6 +67,14 @@ app.get('/api/reports/summary',auth,async(req,res)=>{
  res.json({simulated:true,summary:result.rows});
  }catch{res.status(500).json({error:'Report unavailable'});}
 });
+app.get('/api/transactions/:id',auth,async(req,res)=>{
+ if(!/^[1-9][0-9]{0,17}$/.test(req.params.id))return res.status(400).json({error:'Invalid transaction ID'});
+ try{
+ const result=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor,w.currency FROM ledger_transactions t JOIN ledger_entries e ON e.transaction_id=t.id JOIN wallets w ON w.id=e.wallet_id WHERE t.id=$1 AND w.customer_id=$2 ORDER BY e.id',[req.params.id,req.customerId]);
+ if(!result.rowCount)return res.status(404).json({error:'Transaction not found'});
+ res.json({simulated:true,entries:result.rows});
+ }catch{res.status(500).json({error:'Receipt unavailable'});}
+});
 app.get('/api/transactions',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 ORDER BY t.id DESC LIMIT 100',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
