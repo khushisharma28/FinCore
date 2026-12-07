@@ -19,6 +19,8 @@ app.use(express.static(require('node:path').join(__dirname,'public')));
 const {hashPassword,verifyPassword}=require('./services/auth');
 const crypto=require('node:crypto');
 const sessions=new Map();
+const sessionCleanup=setInterval(()=>{const now=Date.now();for(const [token,session] of sessions){if(session.expires<=now)sessions.delete(token);}},60000);
+sessionCleanup.unref();
 function auth(req,res,next){
  const token=(req.headers.authorization||'').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
  const session=sessions.get(token);
@@ -36,7 +38,7 @@ app.post('/api/register',async(req,res)=>{
  }catch(e){if(c)await c.query('ROLLBACK');res.status(e.code==='23505'?409:500).json({error:'Registration failed'});}finally{if(c)c.release();}
 });
 app.post('/api/login',async(req,res)=>{
- try{const {email,password}=req.body||{};if(typeof email!=='string')return res.sendStatus(400);
+ try{const {email,password}=req.body||{};if(typeof email!=='string'||email.length>254||typeof password!=='string'||password.length>128)return res.sendStatus(400);
  const r=await pool.query('SELECT id,password_hash FROM customers WHERE email=$1',[email.toLowerCase()]);
  if(!r.rowCount||!await verifyPassword(password,r.rows[0].password_hash))return res.status(401).json({error:'Invalid credentials'});
  const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{id:String(r.rows[0].id),expires:Date.now()+3600000});res.json({token,expiresIn:3600});
