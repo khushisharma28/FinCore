@@ -58,6 +58,9 @@ app.post('/api/login',limitAuth,async(req,res)=>{
  }catch{res.sendStatus(500);}
 });
 app.post('/api/logout',auth,(req,res)=>{sessions.delete(req.token);res.sendStatus(204);});
+app.get('/api/me',auth,async(req,res)=>{
+ try{const r=await pool.query('SELECT id,display_name,email FROM customers WHERE id=$1',[req.customerId]);if(!r.rowCount)return res.sendStatus(404);res.json({...r.rows[0],role:'customer',simulated:true});}catch{res.status(500).json({error:'Profile unavailable'});}
+});
 app.get('/api/wallets',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT * FROM wallet_balances WHERE customer_id=$1',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
