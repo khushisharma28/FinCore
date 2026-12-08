@@ -16,6 +16,7 @@ export default function Dashboard() {
   const [amountMinor, setAmountMinor] = useState('');
   const transferKey = useRef<string | null>(null);
   const [transferring, setTransferring] = useState(false);
+  const [transferMessage, setTransferMessage] = useState('');
   const [question, setQuestion] = useState('');
   const [assistantReply, setAssistantReply] = useState('');
   const [aiTopic, setAiTopic] = useState('transfers');
@@ -84,14 +85,14 @@ export default function Dashboard() {
   async function transfer(event: FormEvent) {
     event.preventDefault();
     if (transferring) return;
-    setMessage(''); setTransferring(true);
+    setTransferMessage(''); setTransferring(true);
     transferKey.current ||= crypto.randomUUID();
     try {
       const response = await fetch(`${API}/api/transfers`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Idempotency-Key': transferKey.current }, body: JSON.stringify({ sourceId, destinationId, amountMinor }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Transfer failed.');
-      setMessage('Simulated transfer completed.'); setAmountMinor(''); transferKey.current = null;
-    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not connect.'); }
+      setTransferMessage('Transfer successful. This is simulated money. Select Wallets or Transactions above to see your updated details.'); setAmountMinor(''); transferKey.current = null;
+    } catch (error) { setTransferMessage(error instanceof Error ? error.message : 'Could not connect.'); }
     finally { setTransferring(false); }
   }
   async function logout() {
@@ -134,6 +135,7 @@ export default function Dashboard() {
         <label>Destination wallet ID<input value={destinationId} onChange={e => { setDestinationId(e.target.value); transferKey.current = null; }} inputMode="numeric" required /></label>
         <label>Amount in paise<input value={amountMinor} onChange={e => { setAmountMinor(e.target.value); transferKey.current = null; }} inputMode="numeric" required /></label>
         <button type="submit" disabled={transferring}>{transferring ? 'Transferring…' : 'Transfer simulated funds'}</button>
+        {transferMessage && <p role="status" style={{ padding:12, borderRadius:8, background:'#e9f4ff', color:'#102b50' }}>{transferMessage}</p>}
       </form>
       <form onSubmit={event => { event.preventDefault(); void createRecord('beneficiaries', { walletId: beneficiaryId, nickname }); }} style={{ display:'grid', gap:10, maxWidth:400 }}>
         <h2>Add beneficiary</h2>

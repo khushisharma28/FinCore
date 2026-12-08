@@ -1,8 +1,5 @@
 name: Frontend build
-on:
-  push:
-    branches: ['codex/fincore-work-in-progress']
-  workflow_dispatch:
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
