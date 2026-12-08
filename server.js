@@ -123,6 +123,10 @@ app.post('/api/transfers',auth,async(req,res)=>{
  res.status(result.replayed?200:201).json(result);
  }catch(e){const allowed=['Invalid transfer','Transfer not permitted','Idempotency conflict','Insufficient simulated balance'];res.status(allowed.includes(e.message)?400:500).json({error:allowed.includes(e.message)?e.message:'Transfer failed'});}
 });
+app.post('/api/assistant',auth,async(req,res)=>{
+ try{res.json(await require('./services/assistant').answer(pool,req.customerId,req.body?.message));}
+ catch(e){if(e.message==='Invalid message')return res.status(400).json({error:'Invalid message'});res.status(503).json({error:'Assistant unavailable'});}
+});
 app.post('/api/risk/preview',auth,(req,res)=>{
  try{
  const {amountMinor}=req.body||{};
