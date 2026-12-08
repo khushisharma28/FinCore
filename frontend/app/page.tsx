@@ -5,6 +5,8 @@ const API = process.env.NEXT_PUBLIC_API_URL || '';
 export default function Dashboard() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [registering, setRegistering] = useState(false);
   const [token, setToken] = useState('');
   const [wallets, setWallets] = useState<unknown>(null);
   const [message, setMessage] = useState('');
@@ -99,6 +101,10 @@ export default function Dashboard() {
   async function login(event: FormEvent) {
     event.preventDefault(); setMessage('');
     try {
+      if (registering) {
+        const registration = await fetch(`${API}/api/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, displayName }) });
+        if (!registration.ok) throw new Error(registration.status === 409 ? 'This email is already registered. Please sign in.' : 'Registration failed. Use a password of at least 12 characters.');
+      }
       const response = await fetch(`${API}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
       const data = await response.json();
       if (!response.ok || !data.token) throw new Error('Login failed. Check your details.');
@@ -111,9 +117,10 @@ export default function Dashboard() {
   return <main style={{ maxWidth: 920, margin: 'auto', padding: '3rem 1.5rem' }}>
     <header><strong style={{ color: '#3159ca' }}>FINCORE</strong><h1>Digital wallet dashboard</h1><p>Simulated funds only. Do not use real banking details.</p></header>
     {!token ? <form onSubmit={login} style={{ background: 'white', padding: 24, borderRadius: 16, display: 'grid', gap: 12, maxWidth: 400 }}>
-      <h2>Sign in</h2><label>Email<input style={{ display:'block', width:'100%', padding:8, boxSizing:'border-box' }} type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-      <label>Password<input style={{ display:'block', width:'100%', padding:8, boxSizing:'border-box' }} type="password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
-      <button type="submit" style={{ padding: 12, background: '#3159ca', color:'white', border:0, borderRadius:8 }}>Sign in</button>
+      <h2>{registering ? 'Create demo account' : 'Sign in'}</h2>{registering && <label>Name<input style={{ display:'block', width:'100%', padding:8, boxSizing:'border-box' }} value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={100} required /></label>}<label>Email<input style={{ display:'block', width:'100%', padding:8, boxSizing:'border-box' }} type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
+      <label>Password<input style={{ display:'block', width:'100%', padding:8, boxSizing:'border-box' }} type="password" value={password} onChange={e => setPassword(e.target.value)} minLength={registering ? 12 : undefined} required /></label>
+      <button type="submit" style={{ padding: 12, background: '#3159ca', color:'white', border:0, borderRadius:8 }}>{registering ? 'Create account' : 'Sign in'}</button>
+      <button type="button" onClick={() => { setRegistering(!registering); setMessage(''); }}>{registering ? 'Already registered? Sign in' : 'Create demo account'}</button>
     </form> : <section style={{ background:'white', padding:24, borderRadius:16 }}>
       <nav aria-label="Dashboard sections" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
         {['wallets','transactions','beneficiaries','disputes','payment-intents'].map(name => <button key={name} type="button" onClick={() => loadSection(name)}>{name.replace('-', ' ')}</button>)}
