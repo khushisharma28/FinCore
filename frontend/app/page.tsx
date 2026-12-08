@@ -2,6 +2,14 @@
 import { FormEvent, useRef, useState } from 'react';
 
 const API = process.env.NEXT_PUBLIC_API_URL || '';
+function displayValue(key: string, value: unknown) {
+  if ((key === 'balance_minor' || key === 'amount_minor') && /^-?\\d+$/.test(String(value))) {
+    const amount = BigInt(String(value));
+    const abs = amount < 0n ? -amount : amount;
+    return `${amount < 0n ? '-' : ''}₹${abs / 100n}.${String(abs % 100n).padStart(2, '0')} (demo)`;
+  }
+  return String(value ?? '');
+}
 export default function Dashboard() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -129,8 +137,8 @@ export default function Dashboard() {
         <button type="button" onClick={downloadStatement}>Download statement</button>
       </nav>
       <h2 style={{ textTransform: 'capitalize' }}>{section.replace('-', ' ')}</h2>
-      {Array.isArray(wallets) ? wallets.length === 0 ? <p>No records yet.</p> : <div style={{ overflowX:'auto' }}><table><thead><tr>{Object.keys(wallets[0]).map(key => <th key={key} style={{ textAlign:'left', padding:8 }}>{key.replaceAll('_', ' ')}</th>)}</tr></thead><tbody>{wallets.map((row, index) => <tr key={index}>{Object.values(row).map((value, i) => <td key={i} style={{ padding:8 }}>{String(value ?? '')}</td>)}</tr>)}</tbody></table></div> : <p>Choose a section to view your records.</p>}
-      <p>Amounts marked minor are in paise. 100 paise = 1 simulated rupee.</p>
+      {Array.isArray(wallets) ? wallets.length === 0 ? <p>No records yet.</p> : <div style={{ overflowX:'auto' }}><table><thead><tr>{Object.keys(wallets[0]).map(key => <th key={key} style={{ textAlign:'left', padding:8 }}>{key.replaceAll('_', ' ')}</th>)}</tr></thead><tbody>{wallets.map((row, index) => <tr key={index}>{Object.entries(row).map(([key, value]) => <td key={key} style={{ padding:8 }}>{displayValue(key, value)}</td>)}</tr>)}</tbody></table></div> : <p>Choose a section to view your records.</p>}
+      <p>All balances and transactions shown here are simulated.</p>
       <form onSubmit={transfer} style={{ display:'grid', gap:10, maxWidth:400 }}>
         <h2>Simulated transfer</h2>
         <label>Source wallet ID<input value={sourceId} onChange={e => { setSourceId(e.target.value); transferKey.current = null; }} inputMode="numeric" required /></label>
