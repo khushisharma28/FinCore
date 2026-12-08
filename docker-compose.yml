@@ -9,6 +9,7 @@ services:
       - fincore-db:/var/lib/postgresql/data
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./database/migrations/001_beneficiaries.sql:/docker-entrypoint-initdb.d/02-beneficiaries.sql:ro
+      - ./database/migrations/002_disputes.sql:/docker-entrypoint-initdb.d/03-disputes.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fincore -d fincore"]
       interval: 5s
