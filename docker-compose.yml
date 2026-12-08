@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: fincore
+      POSTGRES_USER: fincore
+      POSTGRES_PASSWORD: ${FINCORE_DB_PASSWORD:?Set FINCORE_DB_PASSWORD in your environment}
+    volumes:
+      - fincore-db:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fincore -d fincore"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.node
+    environment:
+      DATABASE_URL: ${FINCORE_DATABASE_URL:?Set FINCORE_DATABASE_URL with a URL-encoded database password}
+      PORT: 3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+  calculations:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.python
+    environment:
+      FINCORE_CALC_SERVICE_KEY: ${FINCORE_CALC_SERVICE_KEY:?Set a random service key at least 32 characters long}
+    restart: unless-stopped
+volumes:
+  fincore-db:
