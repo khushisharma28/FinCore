@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
-from calculations import fee, interest, reconcile
+from calculations import fee, interest, reconcile, statement
 
 app = FastAPI(title='FinCore financial calculation service', version='0.1.0', description='Simulated financial calculations only. Do not use for real funds.')
 
@@ -20,6 +20,14 @@ class InterestInput(FeeInput):
 class ReconcileInput(BaseModel):
     expected: str = Field(max_length=32)
     actual: str = Field(max_length=32)
+
+class StatementEntry(BaseModel):
+    type: Literal['credit', 'debit']
+    amount: str = Field(max_length=32)
+
+class StatementInput(BaseModel):
+    opening_balance: str = Field(max_length=32)
+    entries: list[StatementEntry] = Field(max_length=1000)
 
 def authorize(x_service_key: str | None = Header(default=None)):
     expected = os.environ.get('FINCORE_CALC_SERVICE_KEY', '')
@@ -52,3 +60,10 @@ def compare(data: ReconcileInput):
         return {**reconcile(data.expected, data.actual), 'currency': 'INR', 'simulated': True}
     except ValueError:
         raise HTTPException(422, 'Invalid calculation input')
+
+@app.post('/v1/statement', dependencies=[Depends(authorize)])
+def calculate_statement(data: StatementInput):
+    try:
+        return {**statement(data.opening_balance, [entry.model_dump() for entry in data.entries]), 'currency': 'INR', 'simulated': True}
+    except ValueError:
+        raise HTTPException(422, 'Invalid statement input')

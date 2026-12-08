@@ -36,3 +36,24 @@ def interest(principal, annual_rate, days):
 def reconcile(expected, actual):
     difference = money(actual) - money(expected)
     return {'expected': str(money(expected)), 'actual': str(money(actual)), 'difference': str(difference), 'matched': difference == 0}
+
+def statement(opening_balance, entries):
+    """Summarize synthetic credits and debits in the supplied order."""
+    balance = money(opening_balance)
+    if not isinstance(entries, list) or len(entries) > 1000:
+        raise ValueError('Invalid entries')
+    credits = debits = Decimal('0.00')
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get('type') not in ('credit', 'debit'):
+            raise ValueError('Invalid entry')
+        amount = money(entry.get('amount'))
+        if entry['type'] == 'credit':
+            credits += amount
+            balance += amount
+        else:
+            debits += amount
+            balance -= amount
+        if balance < 0:
+            raise ValueError('Insufficient balance')
+    return {'opening_balance': str(money(opening_balance)), 'credits': str(credits),
+            'debits': str(debits), 'closing_balance': str(balance), 'entry_count': len(entries)}

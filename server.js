@@ -135,6 +135,12 @@ app.post('/api/assistant',auth,async(req,res)=>{
  try{res.json(await require('./services/assistant').answer(pool,req.customerId,req.body?.message));}
  catch(e){if(e.message==='Invalid message')return res.status(400).json({error:'Invalid message'});res.status(503).json({error:'Assistant unavailable'});}
 });
+app.post('/api/ai/explain',auth,async(req,res)=>{
+ try {
+  const result=await require('./services/aiProvider').explainFeature(req.body?.topic);
+  res.status(result.available ? 200 : 503).json(result);
+ } catch { res.status(400).json({error:'Unsupported topic'}); }
+});
 app.post('/api/risk/preview',auth,(req,res)=>{
  try{
  const {amountMinor}=req.body||{};
