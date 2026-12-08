@@ -153,6 +153,75 @@ paths:
       responses:
         '200': {description: Monthly UTC summaries by currency}
         '401': {description: Authentication required}
+  /api/beneficiaries:
+    get:
+      summary: List up to 100 beneficiaries for the signed-in customer
+      responses:
+        '200': {description: Customer-scoped beneficiary records}
+        '401': {description: Authentication required}
+    post:
+      summary: Add a simulated destination wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [walletId, nickname]
+              properties:
+                walletId: {type: string, example: '2'}
+                nickname: {type: string, maxLength: 80, example: 'Friend'}
+      responses:
+        '201': {description: Beneficiary added}
+        '400': {description: Invalid input}
+        '401': {description: Authentication required}
+        '409': {description: Wallet unavailable or beneficiary already added}
+  /api/beneficiaries/{id}:
+    delete:
+      summary: Delete a beneficiary owned by the signed-in customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '204': {description: Beneficiary removed}
+        '400': {description: Invalid identifier}
+        '401': {description: Authentication required}
+        '404': {description: Beneficiary not found}
+  /api/disputes:
+    get:
+      summary: List up to 100 disputes for the signed-in customer
+      responses:
+        '200': {description: Customer-scoped disputes}
+        '401': {description: Authentication required}
+    post:
+      summary: Open a dispute for a transaction involving the customer's wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transactionId, reason]
+              properties:
+                transactionId: {type: string, example: '1'}
+                reason: {type: string, minLength: 10, maxLength: 500}
+      responses:
+        '201': {description: Dispute opened}
+        '400': {description: Invalid input}
+        '401': {description: Authentication required}
+        '409': {description: Transaction unavailable or dispute already exists}
+  /api/statements.csv:
+    get:
+      summary: Download up to 1000 customer ledger entries as CSV
+      responses:
+        '200':
+          description: Simulated transaction statement
+          content:
+            text/csv:
+              schema: {type: string}
+        '401': {description: Authentication required}
 components:
   securitySchemes:
     bearerAuth:
