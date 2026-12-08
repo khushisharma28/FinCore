@@ -87,7 +87,8 @@ export default function Dashboard() {
     try {
       const response = await fetch(`${API}/api/${name}`, { headers: { Authorization: `Bearer ${session}` } });
       if (!response.ok) throw new Error(`Could not load ${name}.`);
-      setWallets(await response.json());
+      const data = await response.json();
+      setWallets(name === 'reports/summary' ? data.summary : name === 'reports/monthly' ? data.months : data);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not connect.'); }
   }
   async function transfer(event: FormEvent) {
@@ -133,10 +134,12 @@ export default function Dashboard() {
     </form> : <section style={{ background:'white', padding:24, borderRadius:16 }}>
       <nav aria-label="Dashboard sections" style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
         {['wallets','transactions','beneficiaries','disputes','payment-intents'].map(name => <button key={name} type="button" onClick={() => loadSection(name)}>{name.replace('-', ' ')}</button>)}
+        <button type="button" onClick={() => loadSection('reports/summary')}>Summary report</button>
+        <button type="button" onClick={() => loadSection('reports/monthly')}>Monthly report</button>
         <button type="button" onClick={logout}>Sign out</button>
         <button type="button" onClick={downloadStatement}>Download statement</button>
       </nav>
-      <h2 style={{ textTransform: 'capitalize' }}>{section.replace('-', ' ')}</h2>
+      <h2 style={{ textTransform: 'capitalize' }}>{section.replace('reports/', '').replace('-', ' ')}</h2>
       {Array.isArray(wallets) ? wallets.length === 0 ? <p>No records yet.</p> : <div style={{ overflowX:'auto' }}><table><thead><tr>{Object.keys(wallets[0]).map(key => <th key={key} style={{ textAlign:'left', padding:8 }}>{key.replaceAll('_', ' ')}</th>)}</tr></thead><tbody>{wallets.map((row, index) => <tr key={index}>{Object.entries(row).map(([key, value]) => <td key={key} style={{ padding:8 }}>{displayValue(key, value)}</td>)}</tr>)}</tbody></table></div> : <p>Choose a section to view your records.</p>}
       <p>All balances and transactions shown here are simulated.</p>
       <form onSubmit={transfer} style={{ display:'grid', gap:10, maxWidth:400 }}>
