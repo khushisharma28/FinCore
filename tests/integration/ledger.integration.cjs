@@ -49,10 +49,11 @@ test('Postgres and HTTP: customer isolation for beneficiaries and disputes', {sk
   if(!/^fincore_test_/.test(check.rows[0].name)) throw new Error('Requires a disposable test database');
   await pool.query(fs.readFileSync('database/migrations/001_beneficiaries.sql','utf8'));
   await pool.query(fs.readFileSync('database/migrations/002_disputes.sql','utf8'));
+  await pool.query(fs.readFileSync('database/migrations/003_payment_intents.sql','utf8'));
   server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
   const base=`http://127.0.0.1:${server.address().port}`;
-  async function call(path,method='GET',body,token){
-   const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  async function call(path,method='GET',body,token,key){
+   const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(key?{'Idempotency-Key':key}:{})},...(body?{body:JSON.stringify(body)}:{})});
    const text=await response.text();return {status:response.status,body:text?JSON.parse(text):null};
   }
   const pass='integration-test-password';
@@ -77,6 +78,12 @@ test('Postgres and HTTP: customer isolation for beneficiaries and disputes', {sk
   assert.equal((await call('/api/disputes','GET',null,a.body.token)).body.length,1);
   assert.equal((await call('/api/disputes','GET',null,b.body.token)).body.length,0);
   assert.equal((await call('/api/disputes','POST',{transactionId:txid,reason:'Synthetic test dispute'},a.body.token)).status,409);
+  const intent=()=>call('/api/payment-intents','POST',{amountMinor:'123'},a.body.token,'payment-key-001');
+  const simultaneous=await Promise.all([intent(),intent()]);
+  assert.deepEqual(simultaneous.map(x=>x.status).sort(),[200,201]);
+  assert.equal(String(simultaneous[0].body.id),String(simultaneous[1].body.id));
+  assert.equal((await call('/api/payment-intents','POST',{amountMinor:'124'},a.body.token,'payment-key-001')).status,409);
+  assert.equal((await call('/api/payment-intents','GET',null,b.body.token)).body.length,0);
   assert.equal((await call('/api/assistant','POST',{message:'balance'})).status,401);
   const help=await call('/api/assistant','POST',{message:'my wallet balance'},a.body.token);
   assert.equal(help.status,200);assert.equal(help.body.mode,'deterministic-demo');
