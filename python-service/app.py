@@ -2,6 +2,7 @@
 import hmac
 import os
 from decimal import Decimal
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -67,3 +68,26 @@ def calculate_statement(data: StatementInput):
         return {**statement(data.opening_balance, [entry.model_dump() for entry in data.entries]), 'currency': 'INR', 'simulated': True}
     except ValueError:
         raise HTTPException(422, 'Invalid statement input')
+
+class RiskEvent(BaseModel):
+    amount_minor: int = Field(ge=1, le=100000000, strict=True)
+    timestamp: datetime
+
+class RiskInput(BaseModel):
+    events: list[RiskEvent] = Field(max_length=1000)
+    as_of: datetime
+
+@app.post('/v1/risk/velocity', dependencies=[Depends(authorize)])
+def risk_velocity(data: RiskInput):
+    if data.as_of.tzinfo is None or any(event.timestamp.tzinfo is None for event in data.events):
+        raise HTTPException(422, 'Timezone required')
+    if any(event.timestamp > data.as_of for event in data.events):
+        raise HTTPException(422, 'Events must not be in the future')
+    recent = [event for event in data.events if timedelta(0) <= data.as_of - event.timestamp <= timedelta(minutes=60)]
+    count = len(recent)
+    amount = sum(event.amount_minor for event in recent)
+    flags = []
+    if count >= 5: flags.append('high_velocity')
+    if amount >= 1000000: flags.append('high_total')
+    return {'simulated': True, 'window_minutes': 60, 'count': count, 'total_minor': amount,
+            'flags': flags, 'notice': 'Decision support only; flags do not establish fraud.'}
