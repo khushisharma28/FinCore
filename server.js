@@ -87,6 +87,21 @@ app.get('/api/reports/monthly',auth,async(req,res)=>{
 app.get('/api/transactions',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 ORDER BY t.id DESC LIMIT 100',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
+const beneficiaries=require('./services/beneficiaries');
+app.get('/api/beneficiaries',auth,async(req,res)=>{
+ try{res.json(await beneficiaries.listBeneficiaries(pool,req.customerId));}
+ catch{res.status(500).json({error:'Beneficiaries unavailable'});}
+});
+app.post('/api/beneficiaries',auth,async(req,res)=>{
+ try{res.status(201).json(await beneficiaries.addBeneficiary(pool,req.customerId,req.body));}
+ catch(e){if(e.message==='Invalid beneficiary')return res.status(400).json({error:e.message});
+ if(e.message==='Beneficiary unavailable or already added')return res.status(409).json({error:e.message});
+ res.status(500).json({error:'Beneficiary could not be added'});}
+});
+app.delete('/api/beneficiaries/:id',auth,async(req,res)=>{
+ try{if(!await beneficiaries.deleteBeneficiary(pool,req.customerId,req.params.id))return res.status(404).json({error:'Beneficiary not found'});res.sendStatus(204);}
+ catch(e){if(e.message==='Invalid beneficiary')return res.status(400).json({error:e.message});res.status(500).json({error:'Beneficiary could not be deleted'});}
+});
 app.post('/api/transfers',auth,async(req,res)=>{
  try{const {sourceId,destinationId,amountMinor}=req.body||{};
  const result=await require('./services/transfer').transfer(pool,{customerId:req.customerId,sourceId,destinationId,amountMinor,key:req.get('Idempotency-Key')});
