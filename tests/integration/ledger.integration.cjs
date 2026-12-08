@@ -77,6 +77,10 @@ test('Postgres and HTTP: customer isolation for beneficiaries and disputes', {sk
   assert.equal((await call('/api/disputes','GET',null,a.body.token)).body.length,1);
   assert.equal((await call('/api/disputes','GET',null,b.body.token)).body.length,0);
   assert.equal((await call('/api/disputes','POST',{transactionId:txid,reason:'Synthetic test dispute'},a.body.token)).status,409);
+  assert.equal((await call('/api/assistant','POST',{message:'balance'})).status,401);
+  const help=await call('/api/assistant','POST',{message:'my wallet balance'},a.body.token);
+  assert.equal(help.status,200);assert.equal(help.body.mode,'deterministic-demo');
+  assert.equal(help.body.wallets.length,1);assert.equal(help.body.wallets[0].walletId,String(aw.wallet_id));
   const csv=await fetch(base+'/api/statements.csv',{headers:{Authorization:'Bearer '+a.body.token}});
   assert.equal(csv.status,200);assert.match(await csv.text(),/amount_minor/);
  } finally {if(server) await new Promise(resolve=>server.close(resolve));await pool.end();}
