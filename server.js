@@ -84,6 +84,16 @@ app.get('/api/reports/monthly',auth,async(req,res)=>{
  res.json({simulated:true,timezone:'UTC',months:result.rows});
  }catch{res.status(500).json({error:'Report unavailable'});}
 });
+const disputes=require('./services/disputes');
+app.get('/api/disputes',auth,async(req,res)=>{
+ try{res.json(await disputes.listDisputes(pool,req.customerId));}catch{res.status(500).json({error:'Disputes unavailable'});}
+});
+app.post('/api/disputes',auth,async(req,res)=>{
+ try{res.status(201).json(await disputes.createDispute(pool,req.customerId,req.body));}
+ catch(e){if(e.message==='Invalid dispute')return res.status(400).json({error:e.message});
+ if(e.message==='Transaction unavailable or dispute already exists')return res.status(409).json({error:e.message});
+ res.status(500).json({error:'Dispute could not be submitted'});}
+});
 app.get('/api/statements.csv',auth,async(req,res)=>{
  try{const csv=await require('./services/statements').getStatement(pool,req.customerId);
  res.set('Content-Type','text/csv; charset=utf-8');res.set('Content-Disposition','attachment; filename=\"fincore-simulated-statement.csv\"');res.send(csv);}
