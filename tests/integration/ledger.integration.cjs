@@ -39,3 +39,45 @@ test('Postgres: concurrent transfers preserve balance and idempotency', {skip:!p
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM ledger_transactions WHERE customer_id=$1 AND idempotency_key=$2',[alice,request.key])).rows[0].n,1);
  } finally { await pool.end(); }
 });
+
+test('Postgres and HTTP: customer isolation for beneficiaries and disputes', {skip:!process.env.TEST_DATABASE_URL}, async()=>{
+ process.env.DATABASE_URL=process.env.TEST_DATABASE_URL;
+ const {app,pool}=require('../../server');
+ let server;
+ try{
+  const check=await pool.query('SELECT current_database() AS name');
+  if(!/^fincore_test_/.test(check.rows[0].name)) throw new Error('Requires a disposable test database');
+  await pool.query(fs.readFileSync('database/migrations/001_beneficiaries.sql','utf8'));
+  await pool.query(fs.readFileSync('database/migrations/002_disputes.sql','utf8'));
+  server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s))});
+  const base=`http://127.0.0.1:${server.address().port}`;
+  async function call(path,method='GET',body,token){
+   const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+   const text=await response.text();return {status:response.status,body:text?JSON.parse(text):null};
+  }
+  const pass='integration-test-password';
+  for(const [email,name] of [['http-alice@example.invalid','HTTP Alice'],['http-bob@example.invalid','HTTP Bob']]) assert.equal((await call('/api/register','POST',{email,displayName:name,password:pass})).status,201);
+  const a=await call('/api/login','POST',{email:'http-alice@example.invalid',password:pass});
+  const b=await call('/api/login','POST',{email:'http-bob@example.invalid',password:pass});
+  assert.equal(a.status,200);assert.equal(b.status,200);
+  const aw=(await call('/api/wallets','GET',null,a.body.token)).body[0];
+  const bw=(await call('/api/wallets','GET',null,b.body.token)).body[0];
+  assert.equal((await call('/api/beneficiaries','GET')).status,401);
+  assert.equal((await call('/api/beneficiaries','POST',{walletId:String(bw.wallet_id),nickname:'Bob'},a.body.token)).status,201);
+  assert.equal((await call('/api/beneficiaries','GET',null,a.body.token)).body.length,1);
+  assert.equal((await call('/api/beneficiaries','GET',null,b.body.token)).body.length,0);
+  const c=await pool.connect();let txid;
+  try{
+   await c.query('BEGIN');
+   const result=await c.query("INSERT INTO ledger_transactions(customer_id,idempotency_key,description) VALUES($1,'http-seed-001','Synthetic HTTP test') RETURNING id",[aw.customer_id]);txid=String(result.rows[0].id);
+   await c.query('INSERT INTO ledger_entries(transaction_id,wallet_id,amount_minor) VALUES($1,$2,100),($1,$3,-100)',[txid,aw.wallet_id,bw.wallet_id]);
+   await c.query('COMMIT');
+  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+  assert.equal((await call('/api/disputes','POST',{transactionId:txid,reason:'Synthetic test dispute'},a.body.token)).status,201);
+  assert.equal((await call('/api/disputes','GET',null,a.body.token)).body.length,1);
+  assert.equal((await call('/api/disputes','GET',null,b.body.token)).body.length,0);
+  assert.equal((await call('/api/disputes','POST',{transactionId:txid,reason:'Synthetic test dispute'},a.body.token)).status,409);
+  const csv=await fetch(base+'/api/statements.csv',{headers:{Authorization:'Bearer '+a.body.token}});
+  assert.equal(csv.status,200);assert.match(await csv.text(),/amount_minor/);
+ } finally {if(server) await new Promise(resolve=>server.close(resolve));await pool.end();}
+});
