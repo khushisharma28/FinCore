@@ -31,13 +31,17 @@ export default function Dashboard() {
   const [transactionId, setTransactionId] = useState('');
   const [reason, setReason] = useState('');
   const [intentAmount, setIntentAmount] = useState('');
+  const intentKey = useRef<string | null>(null);
+  const [creatingIntent, setCreatingIntent] = useState(false);
   async function createPaymentIntent(event: FormEvent) {
-    event.preventDefault(); setMessage('');
+    event.preventDefault(); if (creatingIntent) return;
+    setMessage(''); setCreatingIntent(true); intentKey.current ||= crypto.randomUUID();
     try {
-      const response = await fetch(`${API}/api/payment-intents`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ amountMinor: intentAmount }) });
+      const response = await fetch(`${API}/api/payment-intents`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'Idempotency-Key': intentKey.current }, body: JSON.stringify({ amountMinor: intentAmount }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || 'Unable to create payment intent.'); }
-      await loadSection('payment-intents'); setMessage('Simulated payment intent created.'); setIntentAmount('');
+      intentKey.current = null; setIntentAmount(''); await loadSection('payment-intents'); setMessage('Simulated payment intent created.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not connect.'); }
+    finally { setCreatingIntent(false); }
   }
   async function downloadStatement() {
     setMessage('');
@@ -137,8 +141,8 @@ export default function Dashboard() {
         <button type="submit">Open dispute</button>
       </form>
       <form onSubmit={createPaymentIntent} style={{ display:'grid', gap:10, maxWidth:400 }}>
-        <h2>Simulated payment</h2><label>Amount in paise<input inputMode="numeric" value={intentAmount} onChange={e => setIntentAmount(e.target.value)} required /></label>
-        <button type="submit">Create payment intent</button>
+        <h2>Simulated payment</h2><label>Amount in paise<input inputMode="numeric" value={intentAmount} onChange={e => {setIntentAmount(e.target.value); intentKey.current = null;}} required /></label>
+        <button type="submit" disabled={creatingIntent}>{creatingIntent ? 'Creating…' : 'Create payment intent'}</button>
       </form>
       <form onSubmit={askAssistant} style={{ display:'grid', gap:10, maxWidth:400 }}>
         <h2>Balance helper</h2><p>This simulated helper answers balance questions and does not give financial advice.</p>
