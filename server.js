@@ -84,6 +84,11 @@ app.get('/api/reports/monthly',auth,async(req,res)=>{
  res.json({simulated:true,timezone:'UTC',months:result.rows});
  }catch{res.status(500).json({error:'Report unavailable'});}
 });
+app.get('/api/statements.csv',auth,async(req,res)=>{
+ try{const csv=await require('./services/statements').getStatement(pool,req.customerId);
+ res.set('Content-Type','text/csv; charset=utf-8');res.set('Content-Disposition','attachment; filename=\"fincore-simulated-statement.csv\"');res.send(csv);}
+ catch{res.status(500).json({error:'Statement unavailable'});}
+});
 app.get('/api/transactions',auth,async(req,res)=>{
  try{const r=await pool.query('SELECT t.id,t.created_at,e.wallet_id,e.amount_minor FROM ledger_entries e JOIN ledger_transactions t ON t.id=e.transaction_id JOIN wallets w ON w.id=e.wallet_id WHERE w.customer_id=$1 ORDER BY t.id DESC LIMIT 100',[req.customerId]);res.json(r.rows);}catch{res.sendStatus(500);}
 });
