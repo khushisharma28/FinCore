@@ -123,6 +123,14 @@ app.post('/api/transfers',auth,async(req,res)=>{
  res.status(result.replayed?200:201).json(result);
  }catch(e){const allowed=['Invalid transfer','Transfer not permitted','Idempotency conflict','Insufficient simulated balance'];res.status(allowed.includes(e.message)?400:500).json({error:allowed.includes(e.message)?e.message:'Transfer failed'});}
 });
+const paymentIntents=require('./services/paymentIntents');
+app.get('/api/payment-intents',auth,async(req,res)=>{
+ try{res.json(await paymentIntents.listIntents(pool,req.customerId));}catch{res.status(500).json({error:'Payment intents unavailable'});}
+});
+app.post('/api/payment-intents',auth,async(req,res)=>{
+ try{const result=await paymentIntents.createIntent(pool,req.customerId,req.body?.amountMinor,req.get('Idempotency-Key'));res.status(result.replayed?200:201).json(result);}
+ catch(e){if(e.message==='Invalid payment intent')return res.status(400).json({error:e.message});if(e.message==='Idempotency conflict')return res.status(409).json({error:e.message});res.status(500).json({error:'Payment intent unavailable'});}
+});
 app.post('/api/assistant',auth,async(req,res)=>{
  try{res.json(await require('./services/assistant').answer(pool,req.customerId,req.body?.message));}
  catch(e){if(e.message==='Invalid message')return res.status(400).json({error:'Invalid message'});res.status(503).json({error:'Assistant unavailable'});}
