@@ -123,6 +123,10 @@ app.post('/api/transfers',auth,async(req,res)=>{
  res.status(result.replayed?200:201).json(result);
  }catch(e){const allowed=['Invalid transfer','Transfer not permitted','Idempotency conflict','Insufficient simulated balance'];res.status(allowed.includes(e.message)?400:500).json({error:allowed.includes(e.message)?e.message:'Transfer failed'});}
 });
+app.post('/api/transfers/:id/reversal',auth,async(req,res)=>{
+ try{const result=await require('./services/reversal').reverseTransfer(pool,req.customerId,req.params.id,req.get('Idempotency-Key'));res.status(result.replayed?200:201).json(result);}
+ catch(e){const errors=['Invalid reversal','Transfer unavailable','Idempotency conflict','Already reversed','Insufficient simulated balance'];res.status(errors.includes(e.message)?400:500).json({error:errors.includes(e.message)?e.message:'Reversal failed'});}
+});
 const paymentIntents=require('./services/paymentIntents');
 app.get('/api/payment-intents',auth,async(req,res)=>{
  try{res.json(await paymentIntents.listIntents(pool,req.customerId));}catch{res.status(500).json({error:'Payment intents unavailable'});}
