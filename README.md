@@ -27,7 +27,16 @@ Educational financial wallet and double-entry ledger prototype. All balances and
 Authenticated endpoints require Authorization: Bearer TOKEN. Transfers require an Idempotency-Key header and string fields sourceId, destinationId and amountMinor (integer minor currency units). Registration requires email, displayName and password (12–128 characters).
 
 ## Verification
-Run npm test locally or review the GitHub Actions CI workflow. The SQL schema enforces balanced entries and rejects ledger updates/deletes. End-to-end deployment, JWT authentication and production security are not verified. The current frontend is an HTML prototype, not the final Next.js application.
+Run npm test locally or review the GitHub Actions CI workflow. The SQL schema enforces balanced entries and rejects ledger updates/deletes. End-to-end deployment, JWT authentication and production security are not verified. The repository includes both an HTML prototype and a Next.js frontend in `frontend/`. The frontend build runs in CI. Successful CI does not prove that all assessments or live workflows are complete.
 
 ## Deployment
 A Render configuration is included. Configure the database connection as a protected environment variable and verify the health endpoint after deployment. Do not expose database credentials or demo passwords in documentation.
+
+## Next.js frontend
+Start the Node backend on port 3000, then in `frontend/` install dependencies and run `npm run dev -- -p 3001`. Set `FINCORE_BACKEND_URL` to the backend origin before building the frontend; the Next.js server proxies `/api` requests to it. The account creation screen creates a simulated customer and wallet, initially with zero balance.
+
+## Python service
+The `python-service/` directory contains a separate FastAPI service for decimal fee and interest calculations, statements, reconciliation and synthetic transaction-velocity checks. These APIs require a service key and are not a replacement for customer authorization. See its README for setup; the service is not currently deployed as part of the web app.
+
+## AI explanations
+Optional, fixed-topic explanations use a server-side API adapter. Set `FINCORE_AI_ENABLED=true`, `FINCORE_AI_MODEL`, and `OPENAI_API_KEY` in the backend environment only when an approved provider account is available. Without configuration the endpoint returns an unavailable response, while the core app remains usable. No API key should be committed. This adapter is a limited feature and does not establish completion of the agentic assessments.
