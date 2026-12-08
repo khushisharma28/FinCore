@@ -12,6 +12,7 @@ test('Postgres: concurrent transfers preserve balance and idempotency', {skip:!p
   const check=await pool.query("SELECT current_database() AS name");
   if(!/^fincore_test_/.test(check.rows[0].name)) throw new Error('Refusing to use a database without the fincore_test_ prefix');
   await pool.query(fs.readFileSync('database/schema.sql','utf8'));
+  await pool.query(fs.readFileSync('database/migrations/004_reversals.sql','utf8'));
   const customerRows=await pool.query("INSERT INTO customers(email,display_name,password_hash) VALUES ('test-treasury@example.invalid','Treasury','disabled'),('test-alice@example.invalid','Alice','disabled'),('test-bob@example.invalid','Bob','disabled') RETURNING id,email");
   const ids=Object.fromEntries(customerRows.rows.map(x=>[x.email,String(x.id)]));
   const wallets=await pool.query("INSERT INTO wallets(customer_id) SELECT id FROM customers WHERE email IN ('test-treasury@example.invalid','test-alice@example.invalid','test-bob@example.invalid') RETURNING id,customer_id");
@@ -34,6 +35,16 @@ test('Postgres: concurrent transfers preserve balance and idempotency', {skip:!p
   await assert.rejects(transfer(pool,{...request,amountMinor:'4000'}),/Idempotency conflict/);
   await assert.rejects(transfer(pool,{...request,amountMinor:'8000',key:'insufficient-001'}),/Insufficient simulated balance/);
   await assert.rejects(transfer(pool,{...request,customerId:bob,key:'unauthorized-001'}),/Transfer not permitted/);
+  const {reverseTransfer}=require('../../services/reversal');
+  const rev=await reverseTransfer(pool,alice,String(responses[0].id),'reversal-test-001');
+  assert.equal(rev.replayed,false);
+  const replay=await reverseTransfer(pool,alice,String(responses[0].id),'reversal-test-001');
+  assert.equal(replay.replayed,true);
+  await assert.rejects(reverseTransfer(pool,alice,String(responses[0].id),'reversal-test-002'),/Already reversed/);
+  await assert.rejects(reverseTransfer(pool,bob,String(responses[0].id),'reversal-test-003'),/Transfer unavailable/);
+  const after=await pool.query('SELECT wallet_id,balance_minor::text FROM wallet_balances WHERE wallet_id=ANY($1::bigint[])',[[wallet[alice],wallet[bob]]]);
+  const a=Object.fromEntries(after.rows.map(r=>[String(r.wallet_id),r.balance_minor]));
+  assert.equal(a[wallet[alice]],'10000');assert.equal(a[wallet[bob]],'0');
   const imbalance=await pool.query('SELECT transaction_id FROM ledger_entries GROUP BY transaction_id HAVING sum(amount_minor)<>0');
   assert.equal(imbalance.rowCount,0);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM ledger_transactions WHERE customer_id=$1 AND idempotency_key=$2',[alice,request.key])).rows[0].n,1);
