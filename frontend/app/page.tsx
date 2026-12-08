@@ -128,7 +128,9 @@ export default function Dashboard() {
         <button type="button" onClick={logout}>Sign out</button>
         <button type="button" onClick={downloadStatement}>Download statement</button>
       </nav>
-      <h2>{section.replace('-', ' ')}</h2><pre style={{ overflowX:'auto' }}>{JSON.stringify(wallets, null, 2)}</pre>
+      <h2 style={{ textTransform: 'capitalize' }}>{section.replace('-', ' ')}</h2>
+      {Array.isArray(wallets) ? wallets.length === 0 ? <p>No records yet.</p> : <div style={{ overflowX:'auto' }}><table><thead><tr>{Object.keys(wallets[0]).map(key => <th key={key} style={{ textAlign:'left', padding:8 }}>{key.replaceAll('_', ' ')}</th>)}</tr></thead><tbody>{wallets.map((row, index) => <tr key={index}>{Object.values(row).map((value, i) => <td key={i} style={{ padding:8 }}>{String(value ?? '')}</td>)}</tr>)}</tbody></table></div> : <p>Choose a section to view your records.</p>}
+      <p>Amounts marked minor are in paise. 100 paise = 1 simulated rupee.</p>
       <form onSubmit={transfer} style={{ display:'grid', gap:10, maxWidth:400 }}>
         <h2>Simulated transfer</h2>
         <label>Source wallet ID<input value={sourceId} onChange={e => { setSourceId(e.target.value); transferKey.current = null; }} inputMode="numeric" required /></label>
