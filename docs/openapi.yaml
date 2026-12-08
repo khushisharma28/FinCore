@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: FinCore Simulated Wallet API
+  version: 0.1.0
+  description: |
+    Educational prototype only. All funds and transfers are simulated. This document describes
+    implemented endpoints, not every endpoint required by the FinCore assessment. Session tokens
+    are stored in process memory and disappear after a restart; this is not production security.
+servers:
+  - url: http://localhost:3000
+security:
+  - bearerAuth: []
+paths:
+  /api/health:
+    get:
+      summary: Check database connectivity
+      security: []
+      responses:
+        '200': {description: Database connected}
+        '503': {description: Database unavailable}
+  /api/register:
+    post:
+      summary: Register a simulated customer and wallet
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, displayName, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                displayName: {type: string, minLength: 1, maxLength: 100}
+                password: {type: string, minLength: 12, maxLength: 128, format: password}
+      responses:
+        '201': {description: Customer created}
+        '400': {description: Invalid registration}
+        '409': {description: Email already exists}
+        '429': {description: Authentication rate limit exceeded}
+  /api/login:
+    post:
+      summary: Create an in-memory one-hour session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200': {description: Bearer token and expiry in seconds}
+        '400': {description: Invalid input}
+        '401': {description: Invalid credentials}
+        '429': {description: Authentication rate limit exceeded}
+  /api/logout:
+    post:
+      summary: Revoke current session
+      responses:
+        '204': {description: Session revoked}
+        '401': {description: Authentication required}
+  /api/me:
+    get:
+      summary: Get current customer profile
+      responses:
+        '200': {description: Profile and simulated customer role}
+        '401': {description: Authentication required}
+        '404': {description: Customer not found}
+  /api/wallets:
+    get:
+      summary: List the customer's wallet balances
+      responses:
+        '200': {description: Wallet balances in minor currency units}
+        '401': {description: Authentication required}
+  /api/transactions:
+    get:
+      summary: Get up to 100 most recent entries for the customer's wallets
+      responses:
+        '200': {description: Recent ledger entries}
+        '401': {description: Authentication required}
+  /api/transactions/{id}:
+    get:
+      summary: Get the customer's entries for one ledger transaction
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, pattern: '^[1-9][0-9]{0,17}$'}
+      responses:
+        '200': {description: Entries belonging to the customer}
+        '400': {description: Invalid transaction identifier}
+        '401': {description: Authentication required}
+        '404': {description: Transaction not found for customer}
+  /api/transfers:
+    post:
+      summary: Transfer simulated minor units between existing wallets
+      description: |
+        Requires a valid source owned by the customer and a destination in the same currency.
+        Funds are not created by this operation. An identical retry with the same key returns 200;
+        reusing that key with different transfer details returns 400. Transfer amount is an integer
+        string in minor units, with a maximum of 100000000.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, pattern: '^[a-zA-Z0-9_-]{8,80}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceId, destinationId, amountMinor]
+              properties:
+                sourceId: {type: string, example: '1'}
+                destinationId: {type: string, example: '2'}
+                amountMinor: {type: string, example: '100'}
+      responses:
+        '201': {description: Transfer posted}
+        '200': {description: Identical transfer replayed}
+        '400': {description: Invalid input, denied transfer, insufficient balance, or key conflict}
+        '401': {description: Authentication required}
+        '500': {description: Transfer failed}
+  /api/risk/preview:
+    post:
+      summary: Preview simulated amount-only risk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amountMinor]
+              properties:
+                amountMinor: {type: integer, minimum: 1, maximum: 9007199254740991, example: 100}
+      responses:
+        '200': {description: Amount-only risk preview}
+        '400': {description: Invalid input}
+        '401': {description: Authentication required}
+  /api/reports/summary:
+    get:
+      summary: Summarize credits and debits for the current customer
+      responses:
+        '200': {description: Summary by currency, in minor units}
+        '401': {description: Authentication required}
+  /api/reports/monthly:
+    get:
+      summary: Summarize the customer's recent activity by month
+      responses:
+        '200': {description: Monthly UTC summaries by currency}
+        '401': {description: Authentication required}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
